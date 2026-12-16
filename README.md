@@ -44,6 +44,12 @@ git push origin v1.0.0
 
 Dans l'onglet Actions, vérifier que les tests, la publication et le déploiement réussissent. L'image produite sera `ghcr.io/roinyl/cicd:v1.0.0`. Le workflow utilise le `GITHUB_TOKEN` fourni par GitHub et demande la permission `packages: write` ; vérifier les autorisations Actions du dépôt en cas d'échec. L'image doit pouvoir être téléchargée depuis Kali ; celle de ce projet est publique. Le déploiement utilise le digest de l'image publiée, et non un tag susceptible d'être déplacé.
 
+## Vérifier la chaîne
+
+Après un push de branche ou une pull request, vérifier dans GitHub Actions que les tests et la construction de l'image ont réussi. Un test en échec bloque la construction et la suite du workflow.
+
+Après un push de version, vérifier que les jobs `build` et `deploy` ont réussi, puis consulter https://cicd.cybernyl.me/health. Le résultat attendu est `{"status":"ok"}`. La machine hébergeant Kali doit rester allumée et le tunnel doit être connecté pour que l'adresse reste accessible.
+
 ## Déploiement et retour arrière
 
 Le runner GitHub utilise Cloudflare Access pour accéder à `cicd-ssh.cybernyl.me`, puis se connecte au compte Kali par une clé SSH. Le serveur SSH, Docker, `flock`, `curl` et le tunnel Cloudflare doivent être actifs. La route web pointe vers `http://127.0.0.1:3000` ; la route SSH est protégée par une politique Access `Service Auth` et une authentification par clé SSH. La clé publique du serveur SSH est vérifiée par le client.
