@@ -13,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -24,6 +27,9 @@ jobs:
 
       - name: Exécuter les tests
         run: npm test
+
+      - name: Vérifier la syntaxe du déploiement
+        run: bash -n deploy/deploy.sh
 
       - name: Préparer le nom de l'image
         id: image
@@ -47,9 +53,61 @@ jobs:
           tags: ${{ steps.image.outputs.name }}:ci
 
       - name: Construire et publier l'image versionnée
+        id: publish
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ steps.image.outputs.name }}:${{ github.ref_name }}
+
+  deploy:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: production-deployment
+      cancel-in-progress: false
+    steps:
+      - name: Récupérer le code de la version
+        uses: actions/checkout@v4
+
+      - name: Installer cloudflared vérifié
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64 \
+            --output "$RUNNER_TEMP/cloudflared"
+          echo '55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  '"$RUNNER_TEMP/cloudflared" | sha256sum --check
+          chmod 700 "$RUNNER_TEMP/cloudflared"
+
+      - name: Configurer les clés SSH
+        shell: bash
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_PRIVATE_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/cicd_deploy"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+
+      - name: Déployer l'image publiée
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ needs.build.outputs.image }}
+          IMAGE_DIGEST: ${{ needs.build.outputs.digest }}
+          TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          test -n "$TUNNEL_SERVICE_TOKEN_ID" && test -n "$TUNNEL_SERVICE_TOKEN_SECRET"
+          [[ "$IMAGE_NAME" == 'ghcr.io/roinyl/cicd' ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          ssh -i "$HOME/.ssh/cicd_deploy" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            -o "ProxyCommand=$RUNNER_TEMP/cloudflared access ssh --hostname %h" \
+            kali@cicd-ssh.cybernyl.me \
+            "bash -s -- '$IMAGE_NAME@$IMAGE_DIGEST'" < deploy/deploy.sh
