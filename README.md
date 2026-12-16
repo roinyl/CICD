@@ -7,7 +7,7 @@ Application HTTP Node.js sans dépendances externes, accompagnée de tests, d'un
 - Les tests et la construction Docker sont configurés pour chaque push de branche et chaque pull request.
 - Un push de tag commençant par `v` déclenche les tests, la construction et la publication d'une image versionnée sur GitHub Container Registry (GHCR), puis son déploiement via SSH et Cloudflare Access.
 - Le script de déploiement vérifie la santé du nouveau conteneur et restaure le précédent en cas d'échec. Le retour arrière peut aussi être lancé manuellement.
-- **Le workflow de déploiement doit encore être validé de bout en bout avec les secrets et une nouvelle version.**
+- La version `v0.2.0` a validé la chaîne complète : tests, publication GHCR, déploiement et accès public.
 
 ## Prérequis
 
