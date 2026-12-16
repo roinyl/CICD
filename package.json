@@ -1,0 +1,14 @@
+{
+  "name": "projet-cicd-docker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Application HTTP pour un projet CI/CD avec Docker",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}
